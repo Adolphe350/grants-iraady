@@ -52,9 +52,9 @@ def slugs(client, qs):
     return [g['slug'] for g in j['grants']]
 
 
-def test_overview_requires_login():
-    r = appmod.app.test_client().get('/api/overview')
-    assert r.status_code == 401
+def test_overview_public_hides_scraper_internals():
+    d = appmod.app.test_client().get('/api/overview').get_json()
+    assert d['runs'] == [] and d['health'] == {} and 'active' in d
 
 
 def test_closing_within(client):

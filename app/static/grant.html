@@ -68,6 +68,17 @@
     if (desc && !dupe) body += '<h2 class="sec">Summary</h2><div class="lead">' + GI.sanitize(desc) + '</div>';
     if (full) body += '<h2 class="sec">Full details</h2>' + GI.sanitize(full);
     if (!body) body = '<p>No description was captured for this grant.</p>';
+    if (g.locked) {
+      var nx = GI.signupHref();
+      body = '<div class="locked-card"><h2>' + icon('lock') + 'Read the full details for free</h2>' +
+        '<p>Create a free account to see everything about this grant:</p>' +
+        '<ul><li>What the funder will support and who is eligible</li><li>How to apply, and what documents are needed</li><li>The direct link to apply on the funder’s own site</li></ul>' +
+        '<div class="row"><a class="btn btn-primary btn-lg" href="' + esc(nx) + '">Sign up free</a>' +
+        '<a class="btn btn-lg" href="' + esc(nx + '&tab=signin') + '">I already have an account</a></div>' +
+        '<p class="fine" style="margin:12px 0 0">Free for now. Takes under a minute.</p></div>';
+      applyUrl = ''; applyBtn = '';
+      applyNote = '<p><a class="link" href="' + esc(nx) + '">Sign up free</a> to get the apply link.</p>';
+    }
 
     main.innerHTML =
       '<div class="crumbs"><a href="' + esc(back) + '">' + icon('back') + 'Back to grants</a></div>' +

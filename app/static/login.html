@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sign in · Grants Iraady</title>
+<title>Sign up free · Grants Iraady</title>
 <meta name="robots" content="noindex">
 <script>(function(){try{var t=localStorage.getItem('gi-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2313294B'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23fff' stroke-opacity='.5' stroke-width='1.6'/%3E%3Cpath d='M16 16L24 9' stroke='%23D9911A' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='2.4' fill='%23D9911A'/%3E%3C/svg%3E">
@@ -37,7 +37,7 @@
 
     <div class="l-copy">
       <h1>Find the right grant before it closes.</h1>
-      <p>One shared desk for the Uwezo and Iraady team: search open calls, see what closes first, and open the funder’s own page to apply.</p>
+      <p>Thousands of open grants for NGOs and individuals, sorted by deadline. Search open calls, see what closes first, and apply on the funder’s own page.</p>
       <div class="l-stats" id="l-stats" aria-live="polite">
         <div><div class="n" id="s-active">–</div><div class="l">Open grants</div></div>
         <div><div class="n hot" id="s-closing">–</div><div class="l">Closing within 7 days</div></div>
@@ -45,7 +45,118 @@
       </div>
       <p class="l-note">
         <svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
-        <span><b>Fund Nest</b>, our free mobile app, uses the same data. Coming soon to Google Play.</span>
+        <span><b>Fund Nest</b>, our free mobile app, uses the same data. Free on Google Play and the App Store.</span>
+      </p>
+    </div>
+  </section>
+
+  <section class="l-right">
+    <div class="l-form" id="auth" data-start="signup">
+      <div class="auth-tabs" role="tablist">
+        <button type="button" role="tab" id="t-signup" aria-selected="true" aria-controls="p-signup">Create free account</button>
+        <button type="button" role="tab" id="t-signin" aria-selected="false" aria-controls="p-signin">Sign in</button>
+      </div>
+
+      <form class="auth-pane" id="p-signup" role="tabpanel" novalidate>
+        <p class="sub">Free for now. See the full details and apply links of every grant.</p>
+        <label class="lab" for="su-name">Your full name</label>
+        <input class="input" id="su-name" name="name" autocomplete="name" required>
+        <label class="lab" for="su-email">Email</label>
+        <input class="input" id="su-email" name="email" type="email" autocomplete="email" required>
+        <span class="lab">I am signing up as</span>
+        <div class="kind">
+          <label><input type="radio" name="kind" value="organisation" checked> An organisation</label>
+          <label><input type="radio" name="kind" value="individual"> An individual</label>
+        </div>
+        <div id="org-fields">
+          <label class="lab" for="su-org">Organisation name</label>
+          <input class="input" id="su-org" name="org_name" autocomplete="organization">
+          <label class="lab" for="su-orgtype">Type of organisation</label>
+          <select class="select" id="su-orgtype" name="org_type">
+            <option>NGO / non-profit</option><option>Community-based organisation</option><option>Faith-based organisation</option>
+            <option>School / university / research</option><option>Social enterprise / business</option><option>Government / public body</option><option>Other</option>
+          </select>
+        </div>
+        <label class="lab" for="su-country">Country</label>
+        <select class="select" id="su-country" name="country" required><option value="">Choose your country</option></select>
+        <label class="lab" for="su-pw">Create a password</label>
+        <input class="input" id="su-pw" name="password" type="password" minlength="8" autocomplete="new-password" required placeholder="At least 8 characters">
+        <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>
+        <p class="l-msg" id="su-msg" role="alert"></p>
+        <button class="btn btn-primary btn-lg" type="submit">Create my free account</button>
+        <p class="fine">We use your details only to run your account and to understand who uses Grants Iraady. We never sell them. <a href="/fundnest/privacy">Privacy</a></p>
+      </form>
+
+      <form class="auth-pane" id="p-signin" role="tabpanel" hidden novalidate>
+        <label class="lab" for="si-email">Email</label>
+        <input class="input" id="si-email" name="email" type="email" autocomplete="email" required>
+        <label class="lab" for="si-pw">Password</label>
+        <input class="input" id="si-pw" name="password" type="password" autocomplete="current-password" required>
+        <p class="l-msg" id="si-msg" role="alert"></p>
+        <button class="btn btn-primary btn-lg" type="submit">Sign in</button>
+        <p class="fine">Forgot your password? Email <a href="mailto:info@iraady.com">info@iraady.com</a>.</p>
+      </form>
+
+      <div class="auth-pane" id="p-team" hidden>
+        <h2>Team sign-in</h2>
+        <!--ERROR-->
+        <form method="POST" id="team-form" action="/login">
+          <label class="lab" for="password">Team password</label>
+          <div class="pw">
+            <input class="input" id="password" type="password" name="password" autocomplete="current-password" required>
+            <button type="button" id="pw-toggle" aria-label="Show password" aria-pressed="false">
+              <svg class="i" id="pw-eye" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+          <button class="btn btn-primary btn-lg" type="submit">Open the team desk</button>
+        </form>
+      </div>
+      <p class="fine"><a href="/">Browse grants without an account</a> · <a href="/login?team=1" id="team-link">Team sign-in</a></p>
+    </div>
+    <p class="l-foot">Built by Iraady Ltd · <a href="https://iraady.com" rel="noopener">iraady.com</a> · <a href="/fundnest/privacy">Fund Nest privacy</a></p>
+  </section>
+</div>
+<script>(function(){try{var t=localStorage.getItem('gi-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2313294B'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23fff' stroke-opacity='.5' stroke-width='1.6'/%3E%3Cpath d='M16 16L24 9' stroke='%23D9911A' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='2.4' fill='%23D9911A'/%3E%3C/svg%3E">
+<link rel="preload" href="/static/fonts/public-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="login">
+  <section class="l-left" aria-label="Grants at a glance">
+    <a class="brand" href="/login" aria-label="Grants Iraady">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="14" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1.5"/><circle cx="16" cy="16" r="8.5" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.5"/><path d="M16 16L26 8" stroke="#D9911A" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="16" r="2.4" fill="#D9911A"/></svg>
+      <span class="brand-txt"><span class="brand-name">Grants Iraady</span><span class="brand-sub">Funding radar</span></span>
+    </a>
+
+    <div class="l-radar">
+      <svg class="radar" viewBox="0 0 300 300" role="img" aria-label="Decorative radar graphic">
+        <defs>
+          <linearGradient id="sw" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#D9911A" stop-opacity="0"/><stop offset="1" stop-color="#D9911A" stop-opacity=".55"/></linearGradient>
+          <clipPath id="disc"><circle cx="150" cy="150" r="140"/></clipPath>
+        </defs>
+        <g fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1">
+          <circle cx="150" cy="150" r="140"/><circle cx="150" cy="150" r="105"/><circle cx="150" cy="150" r="70"/><circle cx="150" cy="150" r="35"/>
+          <path d="M150 10v280M10 150h280" stroke-opacity=".28"/><path d="M51 51l198 198M249 51L51 249" stroke-opacity=".14"/>
+        </g>
+        <g clip-path="url(#disc)"><g class="sweep" style="transform-origin:150px 150px"><path d="M150 150L290 150A140 140 0 0 0 267 72Z" fill="url(#sw)" transform="rotate(32 150 150)"/><path d="M150 150L290 150" stroke="#D9911A" stroke-width="2" transform="rotate(32 150 150)"/></g></g>
+        <g fill="#F2B552"><circle cx="205" cy="92" r="4.5"/><circle cx="96" cy="118" r="3.5" fill-opacity=".8"/><circle cx="118" cy="205" r="4"/><circle cx="214" cy="188" r="3" fill-opacity=".7"/><circle cx="172" cy="122" r="3" fill-opacity=".9"/><circle cx="82" cy="170" r="3" fill-opacity=".6"/></g>
+        <circle cx="150" cy="150" r="4" fill="#fff"/>
+      </svg>
+    </div>
+
+    <div class="l-copy">
+      <h1>Find the right grant before it closes.</h1>
+      <p>Thousands of open grants for NGOs and individuals, sorted by deadline. Search open calls, see what closes first, and apply on the funder’s own page.</p>
+      <div class="l-stats" id="l-stats" aria-live="polite">
+        <div><div class="n" id="s-active">–</div><div class="l">Open grants</div></div>
+        <div><div class="n hot" id="s-closing">–</div><div class="l">Closing within 7 days</div></div>
+        <div><div class="n sm" id="s-upd">–</div><div class="l">Last update</div></div>
+      </div>
+      <p class="l-note">
+        <svg class="i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>
+        <span><b>Fund Nest</b>, our free mobile app, uses the same data. Free on Google Play and the App Store.</span>
       </p>
     </div>
   </section>
@@ -82,10 +193,10 @@
   });
   // Real counts from the same public stats API the Fund Nest app uses.
   var n = function (v) { return Number(v).toLocaleString('en-US'); };
-  fetch('/api/public/v1/stats').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
-    document.getElementById('s-active').textContent = n(d.active_total);
-    document.getElementById('s-closing').textContent = n(d.closing_in_7_days);
-    var s = d.last_updated, el = document.getElementById('s-upd');
+  fetch('/api/overview').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (d) {
+    document.getElementById('s-active').textContent = n(d.active);
+    document.getElementById('s-closing').textContent = n(d.closing_7);
+    var s = d.last_success || d.last_grant_added, el = document.getElementById('s-upd');
     if (s) {
       var dt = new Date(s.indexOf('T') < 0 ? s.replace(' ', 'T') + 'Z' : s + (/Z|[+-]\d\d:?\d\d$/.test(s) ? '' : 'Z'));
       var h = Math.round((Date.now() - dt.getTime()) / 36e5);
@@ -93,6 +204,43 @@
       el.title = dt.toUTCString();
     }
   }).catch(function () {});
+})();
+
+(function () {
+  var COUNTRIES = 'Afghanistan,Albania,Algeria,Andorra,Angola,Antigua and Barbuda,Argentina,Armenia,Australia,Austria,Azerbaijan,Bahamas,Bahrain,Bangladesh,Barbados,Belarus,Belgium,Belize,Benin,Bhutan,Bolivia,Bosnia and Herzegovina,Botswana,Brazil,Brunei,Bulgaria,Burkina Faso,Burundi,Cabo Verde,Cambodia,Cameroon,Canada,Central African Republic,Chad,Chile,China,Colombia,Comoros,Congo (Brazzaville),Congo (DRC),Costa Rica,Côte d’Ivoire,Croatia,Cuba,Cyprus,Czechia,Denmark,Djibouti,Dominica,Dominican Republic,Ecuador,Egypt,El Salvador,Equatorial Guinea,Eritrea,Estonia,Eswatini,Ethiopia,Fiji,Finland,France,Gabon,Gambia,Georgia,Germany,Ghana,Greece,Grenada,Guatemala,Guinea,Guinea-Bissau,Guyana,Haiti,Honduras,Hungary,Iceland,India,Indonesia,Iran,Iraq,Ireland,Israel,Italy,Jamaica,Japan,Jordan,Kazakhstan,Kenya,Kiribati,Kosovo,Kuwait,Kyrgyzstan,Laos,Latvia,Lebanon,Lesotho,Liberia,Libya,Liechtenstein,Lithuania,Luxembourg,Madagascar,Malawi,Malaysia,Maldives,Mali,Malta,Marshall Islands,Mauritania,Mauritius,Mexico,Micronesia,Moldova,Monaco,Mongolia,Montenegro,Morocco,Mozambique,Myanmar,Namibia,Nauru,Nepal,Netherlands,New Zealand,Nicaragua,Niger,Nigeria,North Korea,North Macedonia,Norway,Oman,Pakistan,Palau,Palestine,Panama,Papua New Guinea,Paraguay,Peru,Philippines,Poland,Portugal,Qatar,Romania,Russia,Rwanda,Saint Kitts and Nevis,Saint Lucia,Saint Vincent and the Grenadines,Samoa,San Marino,Sao Tome and Principe,Saudi Arabia,Senegal,Serbia,Seychelles,Sierra Leone,Singapore,Slovakia,Slovenia,Solomon Islands,Somalia,South Africa,South Korea,South Sudan,Spain,Sri Lanka,Sudan,Suriname,Sweden,Switzerland,Syria,Taiwan,Tajikistan,Tanzania,Thailand,Timor-Leste,Togo,Tonga,Trinidad and Tobago,Tunisia,Turkey,Turkmenistan,Tuvalu,Uganda,Ukraine,United Arab Emirates,United Kingdom,United States,Uruguay,Uzbekistan,Vanuatu,Vatican City,Venezuela,Vietnam,Yemen,Zambia,Zimbabwe'.split(',');
+  var sel = document.getElementById('su-country');
+  sel.innerHTML += COUNTRIES.map(function (c) { return '<option>' + c + '</option>'; }).join('');
+  var qs = new URLSearchParams(location.search), next = qs.get('next') || '/';
+  if (next.charAt(0) !== '/' || next.charAt(1) === '/') next = '/';
+  document.getElementById('team-form').action = '/login?next=' + encodeURIComponent(next);
+  var panes = { signup: 'p-signup', signin: 'p-signin', team: 'p-team' };
+  function show(k) {
+    Object.keys(panes).forEach(function (x) { document.getElementById(panes[x]).hidden = x !== k; });
+    document.getElementById('t-signup').setAttribute('aria-selected', k === 'signup');
+    document.getElementById('t-signin').setAttribute('aria-selected', k === 'signin');
+    var f = document.querySelector('#' + panes[k] + ' input:not([type=radio])'); f && f.focus();
+  }
+  document.getElementById('t-signup').onclick = function () { show('signup'); };
+  document.getElementById('t-signin').onclick = function () { show('signin'); };
+  document.getElementById('team-link').onclick = function (e) { e.preventDefault(); show('team'); };
+  var start = document.getElementById('auth').getAttribute('data-start');
+  show(qs.get('team') ? 'team' : (qs.get('tab') === 'signin' ? 'signin' : start));
+  function orgToggle() { document.getElementById('org-fields').hidden = document.querySelector('input[name=kind]:checked').value !== 'organisation'; }
+  document.querySelectorAll('input[name=kind]').forEach(function (r) { r.onchange = orgToggle; });
+  function post(url, form, msg) {
+    var data = {}; new FormData(form).forEach(function (v, k) { data[k] = v; }); data.next = next;
+    var btn = form.querySelector('button[type=submit]'); btn.disabled = true; msg.textContent = '';
+    fetch(url, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (r) {
+        if (r.ok) { location.href = next; return; }
+        msg.textContent = r.d.error || 'Something went wrong. Try again.'; btn.disabled = false;
+        if (r.d.exists) { document.getElementById('si-email').value = data.email; }
+      })
+      .catch(function () { msg.textContent = 'Could not reach the server. Check your connection.'; btn.disabled = false; });
+  }
+  document.getElementById('p-signup').onsubmit = function (e) { e.preventDefault(); post('/api/signup', this, document.getElementById('su-msg')); };
+  document.getElementById('p-signin').onsubmit = function (e) { e.preventDefault(); post('/api/signin', this, document.getElementById('si-msg')); };
 })();
 </script>
 </body>

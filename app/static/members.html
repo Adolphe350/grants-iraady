@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign-ups · Grants Iraady</title>
+<meta name="robots" content="noindex">
+<script>(function(){try{var t=localStorage.getItem('gi-theme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t)}catch(e){}})()</script>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+.tbl-wrap{overflow-x:auto}
+table.m{width:100%;border-collapse:collapse;font-size:13.5px}
+table.m th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.m td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+table.m td.n{text-align:right;font-variant-numeric:tabular-nums}
+.split{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin:16px 0}
+@media (max-width:900px){.split{grid-template-columns:1fr}}
+.kv{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="app">
+  <div class="main">
+    <main id="main" class="page" tabindex="-1" aria-busy="true"></main>
+    <footer class="foot">Built by Iraady Ltd · <a href="https://iraady.com" rel="noopener">iraady.com</a></footer>
+  </div>
+</div>
+<script src="/static/shell.js"></script>
+<script>
+(function () {
+  'use strict';
+  var GI = window.GI, esc = GI.esc, main = document.getElementById('main');
+  GI.mountShell('members');
+  function tally(list, f) {
+    var c = {}; list.forEach(function (m) { var k = f(m) || '—'; c[k] = (c[k] || 0) + 1; });
+    return Object.keys(c).sort(function (a, b) { return c[b] - c[a]; }).map(function (k) { return [k, c[k]]; });
+  }
+  function box(title, rows) {
+    return '<section class="panel"><div class="panel-head"><h2>' + title + '</h2></div><div class="panel-body">' +
+      (rows.length ? rows.slice(0, 10).map(function (r) { return '<div class="kv"><span>' + esc(r[0]) + '</span><b>' + GI.num(r[1]) + '</b></div>'; }).join('') : '<p>None yet.</p>') + '</div></section>';
+  }
+  GI.get('/api/admin/members').then(function (d) {
+    var m = d.members, today = new Date().toISOString().slice(0, 10);
+    var wk = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+    var nToday = m.filter(function (x) { return (x.created_at || '').slice(0, 10) === today; }).length;
+    var nWeek = m.filter(function (x) { return (x.created_at || '').slice(0, 10) >= wk; }).length;
+    var orgs = m.filter(function (x) { return x.kind === 'organisation'; }).length;
+    var app = d.app_days || [];
+    main.innerHTML =
+      '<div class="page-head"><div><h1>Sign-ups</h1><p>People who created a free account on grants.iraady.com. Times are UTC.</p></div>' +
+      '<a class="btn btn-primary" href="/api/admin/members.csv">' + GI.icon('inbox') + 'Download CSV</a></div>' +
+      '<div class="stats">' +
+        '<div class="stat"><div class="n">' + GI.num(d.total) + '</div><div class="l">Total accounts</div></div>' +
+        '<div class="stat"><div class="n">' + GI.num(nToday) + '</div><div class="l">Today</div></div>' +
+        '<div class="stat"><div class="n">' + GI.num(nWeek) + '</div><div class="l">Last 7 days</div></div>' +
+        '<div class="stat"><div class="n">' + GI.num(orgs) + ' / ' + GI.num(d.total - orgs) + '</div><div class="l">Organisations / individuals</div></div>' +
+      '</div>' +
+      '<div class="split">' + box('By country', tally(m, function (x) { return x.country; })) +
+        box('Type of organisation', tally(m.filter(function (x) { return x.kind === 'organisation'; }), function (x) { return x.org_type; })) +
+        box('Fund Nest app users per day', app.slice(0, 10).map(function (a) { return [a.day, a.users]; })) + '</div>' +
+      '<section class="panel"><div class="tbl-wrap"><table class="m"><thead><tr><th>Joined</th><th>Name</th><th>Email</th><th>Type</th><th>Organisation</th><th>Country</th><th>Last sign-in</th><th>Grants opened</th></tr></thead><tbody>' +
+      (m.length ? m.map(function (x) {
+        return '<tr><td>' + esc((x.created_at || '').slice(0, 16)) + '</td><td>' + esc(x.name) + '</td><td><a class="link" href="mailto:' + esc(x.email) + '">' + esc(x.email) + '</a></td><td>' +
+          (x.kind === 'organisation' ? 'Organisation' : 'Individual') + '</td><td>' + esc(x.org_name || '') + (x.org_type ? '<br><small>' + esc(x.org_type) + '</small>' : '') + '</td><td>' + esc(x.country) +
+          (x.ip_country && x.ip_country !== 'XX' ? ' <small title="Country of the connection">(' + esc(x.ip_country) + ')</small>' : '') + '</td><td>' + esc((x.last_login || '').slice(0, 16)) + '</td><td class="n">' + GI.num(x.grants_viewed || 0) + '</td></tr>';
+      }).join('') : '<tr><td colspan="8">No sign-ups yet.</td></tr>') +
+      '</tbody></table></div></section>';
+    main.setAttribute('aria-busy', 'false');
+  }).catch(function () { main.innerHTML = '<div class="panel empty"><h3>Could not load sign-ups</h3></div>'; });
+})();
+</script>
+</body>
+</html>

@@ -33,6 +33,9 @@
     phone: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
     repeat: '<path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/>',
     play: '<path d="M6 4l14 8-14 8z"/>',
+    lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    users: '<circle cx="9" cy="8" r="4"/><path d="M1 21a8 8 0 0 1 16 0M17 4a4 4 0 0 1 0 8M23 21a8 8 0 0 0-5-7.4"/>',
     inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5.1L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.7 4H7.3a2 2 0 0 0-1.8 1.1z"/>'
   };
   GI.icon = function (n, extra) {
@@ -146,6 +149,13 @@
       return r.json();
     });
   };
+  /* who is looking: null (visitor), 'member' (free account) or 'admin' (team password) */
+  var meP = null;
+  GI.me = function () {
+    if (!meP) meP = fetch('/api/me', { credentials: 'include' }).then(function (r) { return r.ok ? r.json() : { role: null }; }).catch(function () { return { role: null }; });
+    return meP;
+  };
+  GI.signupHref = function () { return '/login?next=' + encodeURIComponent(location.pathname + location.search); };
   var ovP = null;
   GI.overview = function (fresh) {
     if (!ovP || fresh) ovP = GI.get('/api/overview');
@@ -183,7 +193,8 @@
       { k: 'category', t: 'Category', i: 'tag', h: '/?view=category' },
       { k: 'funder', t: 'Funder', i: 'building', h: '/?view=funder' }
     ] },
-    { g: 'Admin', items: [
+    { g: 'Admin', admin: true, items: [
+      { k: 'members', t: 'Sign-ups', i: 'users', h: '/admin/members' },
       { k: 'health', t: 'Scraper &amp; data health', i: 'activity', h: '/?view=health' }
     ] }
   ];
@@ -191,11 +202,11 @@
   GI.mountShell = function (active) {
     var app = document.querySelector('.app'), main = app.querySelector('.main');
     var nav = NAV.map(function (grp) {
-      return '<div class="nav-label"><span>' + grp.g + '</span></div>' + grp.items.map(function (it) {
+      return '<div' + (grp.admin ? ' class="nav-admin" hidden' : '') + '><div class="nav-label"><span>' + grp.g + '</span></div>' + grp.items.map(function (it) {
         var plain = it.t.replace(/&amp;/g, '&');
         return '<a href="' + it.h + '" data-k="' + it.k + '" title="' + plain + '"' + (it.k === active ? ' aria-current="page"' : '') + '>' +
           GI.icon(it.i) + '<span class="t">' + it.t + '</span>' + (it.c ? '<span class="cnt" data-c="' + it.c + '" aria-hidden="false"></span>' : '') + '</a>';
-      }).join('');
+      }).join('') + '</div>';
     }).join('');
     var dark = GI.theme() === 'dark';
     var side = document.createElement('aside');
@@ -205,7 +216,7 @@
       '<nav class="nav" aria-label="Sections">' + nav + '</nav>' +
       '<div class="side-foot"><div class="upd" id="upd">' + GI.icon('refresh') + '<span><b>Last update</b><span id="upd-t">Loading…</span></span></div>' +
       '<div class="side-actions"><button type="button" class="side-btn icon-only" id="theme-btn" aria-label="' + (dark ? 'Switch to light theme' : 'Switch to dark theme') + '">' + GI.icon(dark ? 'sun' : 'moon') + '</button>' +
-      '<a class="side-btn" href="/logout" title="Sign out">' + GI.icon('logout') + '<span class="bt">Sign out</span></a></div></div>';
+      '<a class="side-btn" id="acct-btn" href="' + GI.signupHref() + '" title="Sign up free">' + GI.icon('user') + '<span class="bt">Sign up free</span></a></div></div>';
     app.insertBefore(side, main);
 
     var mtop = document.createElement('div');
@@ -243,11 +254,23 @@
       document.getElementById('upd-t').innerHTML = s ? GI.esc(GI.fmtStamp(s)) + '<br>' + GI.esc(GI.ago(s)) : 'No run yet';
     }).catch(function () { document.getElementById('upd-t').textContent = 'Unavailable'; });
 
-    fetch('/api/scraper-status', { credentials: 'include' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (s) {
-      if (s && s.running) {
-        var a = side.querySelector('[data-k=health]');
-        if (a && !a.querySelector('.dot-live')) { var d = document.createElement('span'); d.className = 'dot-live'; d.title = 'Scraper running'; a.appendChild(d); }
+    GI.me().then(function (me) {
+      var b = document.getElementById('acct-btn');
+      if (me.role) { b.href = '/logout'; b.title = 'Sign out'; b.innerHTML = GI.icon('logout') + '<span class="bt">Sign out</span>'; }
+      if (me.role === 'admin') side.querySelectorAll('.nav-admin').forEach(function (el) { el.hidden = false; });
+      if (!me.role) {
+        var top = document.createElement('a'); top.className = 'btn btn-primary mtop-cta'; top.href = GI.signupHref(); top.textContent = 'Sign up free';
+        mtop.appendChild(top);
       }
-    }).catch(function () {});
+    });
+    GI.me().then(function (me) {
+      if (me.role !== 'admin') return;
+      fetch('/api/scraper-status', { credentials: 'include' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (s) {
+        if (s && s.running) {
+          var a = side.querySelector('[data-k=health]');
+          if (a && !a.querySelector('.dot-live')) { var d = document.createElement('span'); d.className = 'dot-live'; d.title = 'Scraper running'; a.appendChild(d); }
+        }
+      }).catch(function () {});
+    });
   };
 })();

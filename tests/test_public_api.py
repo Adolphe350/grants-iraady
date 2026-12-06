@@ -159,9 +159,11 @@ def test_rate_limit(client):
     assert client.get('/api/public/v1/stats', headers={'CF-Connecting-IP': '8.8.8.8'}).status_code == 200
 
 
-def test_existing_api_still_protected(client):
-    assert client.get('/api/grants').status_code == 401
-    assert client.get('/api/stats').status_code == 401
+def test_team_api_still_protected(client):
+    # Since 2026-12-06 anyone may browse (teasers only); scraper control and sign-ups stay team-only.
+    assert client.post('/api/run-scraper', json={}).status_code == 401
+    assert client.get('/api/scraper-status').status_code == 401
+    assert client.get('/api/admin/members').status_code == 401
 
 
 def test_privacy_page(client):

@@ -93,6 +93,20 @@ def init_db():
             conn.execute("ALTER TABLE grants ADD COLUMN " + col + " TEXT")
         except Exception:
             pass
+    # Free member accounts (2026-12-06): anyone can browse; signing up unlocks the full details.
+    conn.execute("""CREATE TABLE IF NOT EXISTS members (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        email TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+        kind TEXT NOT NULL,              -- 'organisation' or 'individual'
+        org_name TEXT, org_type TEXT,    -- org_type: NGO, CBO, school, company, ...
+        country TEXT NOT NULL, ip_country TEXT,
+        password_hash TEXT NOT NULL,
+        source TEXT, ref_page TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        last_login TIMESTAMP, login_count INTEGER DEFAULT 0, grants_viewed INTEGER DEFAULT 0
+    )""")
+    # Fund Nest app usage: one row per (day, hashed IP) that called the public API. No raw IPs kept.
+    conn.execute("CREATE TABLE IF NOT EXISTS api_users (day TEXT, who TEXT, hits INTEGER DEFAULT 1, PRIMARY KEY(day, who))")
     conn.commit()
 
     today_iso = datetime.utcnow().strftime("%Y-%m-%d")
@@ -129,13 +143,23 @@ def init_db():
     conn.close()
 
 def login_required(f):
+    """Team (admin) only: the shared team password. Members are NOT admins."""
     @wraps(f)
     def decorated(*args, **kwargs):
         if not session.get('authenticated'):
             if request.path.startswith('/api/'): return jsonify({'error':'Unauthorized'}), 401
-            return redirect(url_for('login_page'))
+            return redirect('/login?team=1')
         return f(*args, **kwargs)
     return decorated
+
+def viewer_role():
+    if session.get('authenticated'): return 'admin'
+    if session.get('member_id'): return 'member'
+    return None
+
+def _safe_next(u):
+    u = (u or '').strip()
+    return u if u.startswith('/') and not u.startswith('//') else '/'
 
 @app.route('/login', methods=['GET','POST'])
 def login_page():
@@ -144,16 +168,130 @@ def login_page():
         if request.form.get('password') == SITE_PASSWORD:
             session.permanent = True
             session['authenticated'] = True
-            return redirect(url_for('index'))
+            return redirect(_safe_next(request.args.get('next')) if request.args.get('next') else url_for('index'))
         error = True
-    html = open('/app/static/login.html').read()
-    if error: html = html.replace('<!--ERROR-->', '<div class="error" role="alert">Incorrect password. Try again.</div>')
+    html = open(os.path.join(STATIC_DIR, 'login.html'), encoding='utf-8').read()
+    if error: html = html.replace('<!--ERROR-->', '<div class="error" role="alert">Incorrect team password. Try again.</div>').replace('data-start="signup"', 'data-start="team"')
     return html, 200, {'Content-Type': 'text/html'}
 
 @app.route('/logout')
 def logout():
     session.clear()
-    return redirect(url_for('login_page'))
+    return redirect('/')
+
+# ── Free member accounts ─────────────────────────────────────────────────────
+from werkzeug.security import generate_password_hash, check_password_hash
+EMAIL_RE = re.compile(r'^[^@\s]{1,64}@[^@\s]+\.[a-z]{2,}$', re.I)
+_auth_hits = {}
+
+def _auth_limited(key, limit=10, window=600):
+    import time
+    now = time.time()
+    hits = [t for t in _auth_hits.get(key, []) if now - t < window]
+    hits.append(now); _auth_hits[key] = hits
+    return len(hits) > limit
+
+def _member_out(row):
+    return {'name': row['name'], 'email': row['email'], 'kind': row['kind'], 'org_name': row['org_name'], 'country': row['country']}
+
+@app.route('/api/me')
+def api_me():
+    role = viewer_role()
+    out = {'role': role}
+    if role == 'member':
+        conn = get_db()
+        row = conn.execute("SELECT * FROM members WHERE id=?", (session['member_id'],)).fetchone()
+        conn.close()
+        if not row:
+            session.pop('member_id', None); return jsonify({'role': None})
+        out['member'] = _member_out(row)
+    return jsonify(out)
+
+@app.route('/api/signup', methods=['POST'])
+def api_signup():
+    d = request.get_json(silent=True) or {}
+    if d.get('website'):                       # honeypot: real people never fill this hidden field
+        return jsonify({'ok': True})
+    if _auth_limited('signup:' + _client_ip(), limit=8, window=3600):
+        return jsonify({'error': 'Too many sign-ups from this connection. Try again later.'}), 429
+    name = (d.get('name') or '').strip()[:120]
+    email = (d.get('email') or '').strip().lower()[:200]
+    kind = d.get('kind') if d.get('kind') in ('organisation', 'individual') else ''
+    org_name = (d.get('org_name') or '').strip()[:200]
+    org_type = (d.get('org_type') or '').strip()[:60]
+    country = (d.get('country') or '').strip()[:80]
+    pw = d.get('password') or ''
+    if len(name) < 2: return jsonify({'error': 'Please enter your name.'}), 400
+    if not EMAIL_RE.match(email): return jsonify({'error': 'Please enter a valid email address.'}), 400
+    if not kind: return jsonify({'error': 'Choose organisation or individual.'}), 400
+    if kind == 'organisation' and len(org_name) < 2: return jsonify({'error': 'Please enter your organisation’s name.'}), 400
+    if len(country) < 2: return jsonify({'error': 'Please choose your country.'}), 400
+    if len(pw) < 8: return jsonify({'error': 'Use a password of at least 8 characters.'}), 400
+    conn = get_db()
+    try:
+        if conn.execute("SELECT 1 FROM members WHERE email=?", (email,)).fetchone():
+            return jsonify({'error': 'An account with this email already exists. Sign in instead.', 'exists': True}), 409
+        cur = conn.execute(
+            "INSERT INTO members (email,name,kind,org_name,org_type,country,ip_country,password_hash,source,ref_page,last_login,login_count) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,1)",
+            (email, name, kind, org_name if kind == 'organisation' else '', org_type if kind == 'organisation' else '', country,
+             request.headers.get('CF-IPCountry', ''), generate_password_hash(pw), 'web', _safe_next(d.get('next'))[:300]))
+        conn.commit()
+        mid = cur.lastrowid
+    finally:
+        conn.close()
+    session.permanent = True
+    session['member_id'] = mid
+    return jsonify({'ok': True})
+
+@app.route('/api/signin', methods=['POST'])
+def api_signin():
+    d = request.get_json(silent=True) or {}
+    email = (d.get('email') or '').strip().lower()
+    if _auth_limited('signin:' + _client_ip(), limit=20) or _auth_limited('signin:' + email, limit=10):
+        return jsonify({'error': 'Too many attempts. Wait a few minutes and try again.'}), 429
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT * FROM members WHERE email=?", (email,)).fetchone()
+        if not row or not check_password_hash(row['password_hash'], d.get('password') or ''):
+            return jsonify({'error': 'Wrong email or password.'}), 401
+        conn.execute("UPDATE members SET last_login=CURRENT_TIMESTAMP, login_count=COALESCE(login_count,0)+1 WHERE id=?", (row['id'],))
+        conn.commit()
+    finally:
+        conn.close()
+    session.permanent = True
+    session['member_id'] = row['id']
+    return jsonify({'ok': True})
+
+# ── Team view of sign-ups ────────────────────────────────────────────────────
+MEMBER_COLS = ['id', 'created_at', 'name', 'email', 'kind', 'org_name', 'org_type', 'country', 'ip_country', 'last_login', 'login_count', 'grants_viewed']
+
+@app.route('/admin/members')
+@login_required
+def admin_members_page():
+    return send_file(os.path.join(STATIC_DIR, 'members.html'), mimetype='text/html')
+
+@app.route('/api/admin/members')
+@login_required
+def admin_members():
+    conn = get_db()
+    rows = [dict(r) for r in conn.execute("SELECT " + ','.join(MEMBER_COLS) + " FROM members ORDER BY id DESC").fetchall()]
+    app_days = [{'day': r[0], 'users': r[1]} for r in conn.execute(
+        "SELECT day, COUNT(*) FROM api_users GROUP BY day ORDER BY day DESC LIMIT 30").fetchall()]
+    conn.close()
+    return jsonify({'members': rows, 'total': len(rows), 'app_days': app_days})
+
+@app.route('/api/admin/members.csv')
+@login_required
+def admin_members_csv():
+    import csv, io
+    conn = get_db()
+    rows = conn.execute("SELECT " + ','.join(MEMBER_COLS) + " FROM members ORDER BY id DESC").fetchall()
+    conn.close()
+    buf = io.StringIO(); w = csv.writer(buf); w.writerow(MEMBER_COLS)
+    for r in rows: w.writerow([r[c] for c in MEMBER_COLS])
+    return buf.getvalue(), 200, {'Content-Type': 'text/csv; charset=utf-8',
+                                 'Content-Disposition': 'attachment; filename=grants-signups-%s.csv' % datetime.utcnow().strftime('%Y-%m-%d')}
 
 @app.route('/healthz')
 def healthz():
@@ -162,27 +300,34 @@ def healthz():
 # Public (no login) — required by Google Play's account-deletion policy.
 @app.route('/account-deletion')
 def account_deletion():
-    return send_file('/app/static/account-deletion.html')
+    return send_file(os.path.join(STATIC_DIR, 'account-deletion.html'))
 
 @app.route('/')
-@login_required
-def index(): return send_file('/app/static/index.html')
+def index(): return send_file(os.path.join(STATIC_DIR, 'index.html'))
 
 @app.route('/grant/<path:slug>')
-@login_required
-def grant_detail_page(slug): return send_file('/app/static/grant.html')
+def grant_detail_page(slug): return send_file(os.path.join(STATIC_DIR, 'grant.html'))
+
+# What a visitor without an account sees: the short facts only (no description, no apply link).
+TEASER_FIELDS = ('slug', 'title', 'donor', 'grant_size', 'category', 'region', 'eligible_org',
+                 'countries', 'deadline', 'deadline_iso', 'posted_date', 'status', 'created_at')
+
+def _teaser(row):
+    out = {k: row[k] for k in TEASER_FIELDS if k in row.keys()}
+    out['locked'] = True
+    return out
 
 @app.route('/api/grant/<path:slug>')
-@login_required
 def api_grant_detail(slug):
     conn = get_db()
     row = conn.execute("SELECT * FROM grants WHERE slug=?", (slug,)).fetchone()
+    if row and session.get('member_id') and not session.get('authenticated'):
+        conn.execute("UPDATE members SET grants_viewed=COALESCE(grants_viewed,0)+1 WHERE id=?", (session['member_id'],)); conn.commit()
     conn.close()
     if not row: return jsonify({'error':'Not found'}), 404
-    return jsonify(dict(row))
+    return jsonify(dict(row) if viewer_role() else _teaser(row))
 
 @app.route('/api/grants')
-@login_required
 def api_grants():
     conn     = get_db()
     page     = int(request.args.get('page', 1))
@@ -238,12 +383,12 @@ def api_grants():
     query += " ORDER BY " + sort_map.get(sort, 'COALESCE(deadline_iso, deadline) ASC')
     total  = conn.execute("SELECT COUNT(*) FROM (" + query + ")", params).fetchone()[0]
     query += " LIMIT " + str(per_page) + " OFFSET " + str((page-1)*per_page)
-    grants = [dict(row) for row in conn.execute(query, params).fetchall()]
+    full = bool(viewer_role())
+    grants = [dict(row) if full else _teaser(row) for row in conn.execute(query, params).fetchall()]
     conn.close()
     return jsonify({'grants':grants,'total':total,'page':page,'pages':(total+per_page-1)//per_page,'updated':datetime.utcnow().isoformat()})
 
 @app.route('/api/stats')
-@login_required
 def api_stats():
     conn    = get_db()
     total   = conn.execute("SELECT COUNT(*) FROM grants").fetchone()[0]
@@ -254,7 +399,6 @@ def api_stats():
     return jsonify({'total':total,'active':active,'expired':expired,'donors':donors})
 
 @app.route('/api/overview')
-@login_required
 def api_overview():
     """Read-only counts for the Overview, Browse-by and Scraper & data health screens."""
     today = datetime.utcnow().date()
@@ -305,6 +449,8 @@ def api_overview():
         last_row = conn.execute("SELECT MAX(created_at) FROM grants").fetchone()
     finally:
         conn.close()
+    if viewer_role() != 'admin':
+        runs, health = [], {}          # scraper internals are for the team only
     return jsonify({
         'today': t0, 'total': total, 'active': active, 'expired': expired, 'donors': donors,
         'closing_today': c_today,
@@ -319,7 +465,6 @@ def api_overview():
     })
 
 @app.route('/api/filter-options')
-@login_required
 def filter_options():
     conn       = get_db()
     categories = [r[0] for r in conn.execute("SELECT DISTINCT category FROM grants WHERE category IS NOT NULL ORDER BY category").fetchall()]
@@ -452,7 +597,26 @@ def _public_api_gate():
         resp.status_code = 429
         resp.headers['Retry-After'] = str(wait)
         return resp
+    _count_app_user()
     return None
+
+_seen_today = set()
+def _count_app_user():
+    """Daily active Fund Nest users ≈ distinct (hashed) addresses calling the public API. Raw IPs are never stored."""
+    try:
+        day = datetime.utcnow().strftime('%Y-%m-%d')
+        who = hashlib.sha256((app.secret_key + day + _client_ip()).encode()).hexdigest()[:16]
+        key = day + who
+        conn = get_db()
+        if key in _seen_today:
+            conn.execute("UPDATE api_users SET hits=hits+1 WHERE day=? AND who=?", (day, who))
+        else:
+            if len(_seen_today) > 50000: _seen_today.clear()
+            _seen_today.add(key)
+            conn.execute("INSERT INTO api_users(day,who) VALUES(?,?) ON CONFLICT(day,who) DO UPDATE SET hits=hits+1", (day, who))
+        conn.commit(); conn.close()
+    except Exception:
+        pass
 
 @app.after_request
 def _public_api_headers(resp):
@@ -583,7 +747,7 @@ def public_grant(slug):
 
 @app.route('/api/public/v1/filters')
 def public_filters():
-    return filter_options.__wrapped__()
+    return filter_options()
 
 @app.route('/api/public/v1/stats')
 def public_stats():
